@@ -16,90 +16,67 @@
 
   let query = $state("");
   let results: AppEntry[] = $state([]);
-  let visible = $state(true);
+  let visible = $state(false);
+  let ready = $state(false);
 
   const ITEM_HEIGHT = 40;
   const INPUT_HEIGHT = 48;
   const PADDING = 8;
   const MAX_RESULTS = 7;
 
-  async function search(q: string) {
-    console.log("[duomo-fe] search:", q);
-    results = await invoke<AppEntry[]>("search_apps", { query: q });
-    console.log("[duomo-fe] results:", results.length);
-    await resizeWindow(results.length);
-  }
+  // Don't react to anything until mounted
+  $effect(() => {
+    ready = true;
+    console.log("[fe] ready");
+  });
 
-  async function resizeWindow(count: number) {
-    const resultCount = Math.min(count, MAX_RESULTS);
-    const height =
-      INPUT_HEIGHT + (resultCount > 0 ? resultCount * ITEM_HEIGHT + PADDING : 0);
+  async function doSearch(q: string) {
+    if (!ready) return;
+    console.log("[fe] search:", JSON.stringify(q));
+    results = await invoke<AppEntry[]>("search_apps", { query: q });
+    console.log("[fe] results:", results.length);
+    const resultCount = Math.min(results.length, MAX_RESULTS);
+    const height = INPUT_HEIGHT + (resultCount > 0 ? resultCount * ITEM_HEIGHT + PADDING : 0);
     await appWindow.setSize(new LogicalSize(640, height));
     await appWindow.center();
   }
 
   async function launch(exec: string) {
-    console.log("[duomo-fe] launch:", exec);
+    console.log("[fe] launch:", exec);
     await invoke("launch_app", { exec });
-    await dismiss();
-  }
-
-  let dismissTimer: ReturnType<typeof setTimeout> | null = null;
-
-  async function show() {
-    console.log("[duomo-fe] show()");
-    // Cancel any pending dismiss
-    if (dismissTimer) {
-      clearTimeout(dismissTimer);
-      dismissTimer = null;
-      console.log("[duomo-fe] cancelled pending dismiss");
-    }
-    visible = false;
     query = "";
     results = [];
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        visible = true;
-        console.log("[duomo-fe] visible = true");
-      });
-    });
-  }
-
-  async function dismiss() {
-    console.log("[duomo-fe] dismiss()");
     visible = false;
-    dismissTimer = setTimeout(async () => {
-      dismissTimer = null;
-      query = "";
-      results = [];
-      await invoke("hide_window");
-      console.log("[duomo-fe] hide_window done");
-    }, 150);
+    await invoke("hide_window");
   }
 
   function handleKeydown(e: KeyboardEvent) {
-    console.log("[duomo-fe] keydown:", e.key);
+    console.log("[fe] key:", e.key);
     if (e.key === "Escape") {
       e.preventDefault();
-      dismiss();
+      query = "";
+      results = [];
+      visible = false;
+      invoke("hide_window");
     }
   }
 
+  // Search reactively
   $effect(() => {
-    search(query);
+    doSearch(query);
   });
 
+  // When window gets focus from hotkey, animate in
   $effect(() => {
-    const unlistenFocus = appWindow.onFocusChanged(({ payload: focused }) => {
-      console.log("[duomo-fe] focus:", focused, "visible:", visible);
-      if (focused && !visible) {
-        show();
+    if (!ready) return;
+    const unlisten = appWindow.onFocusChanged(({ payload: focused }) => {
+      console.log("[fe] focus:", focused);
+      if (focused) {
+        query = "";
+        visible = true;
       }
     });
-
-    return () => {
-      unlistenFocus.then((f) => f());
-    };
+    return () => { unlisten.then(f => f()); };
   });
 </script>
 
