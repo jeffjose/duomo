@@ -21,6 +21,22 @@ fn launch_app(exec: &str) -> Result<(), String> {
     apps::launch_app(exec)
 }
 
+#[tauri::command]
+fn hide_window(window: tauri::Window) {
+    eprintln!("[duomo] hide_window called from frontend");
+    let _ = window.hide();
+}
+
+fn show_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        eprintln!("[duomo] show_window");
+        let _ = window.set_size(tauri::Size::Logical(tauri::LogicalSize { width: 640.0, height: 48.0 }));
+        let _ = window.center();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
 fn toggle_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let visible = window.is_visible().unwrap_or(false);
@@ -28,9 +44,7 @@ fn toggle_window(app: &AppHandle) {
         if visible {
             let _ = window.hide();
         } else {
-            let _ = window.center();
-            let _ = window.show();
-            let _ = window.set_focus();
+            show_window(app);
         }
     } else {
         eprintln!("[duomo] toggle_window: window 'main' not found!");
@@ -45,7 +59,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(Mutex::new(AppState { apps: app_list }))
-        .invoke_handler(tauri::generate_handler![search_apps, launch_app])
+        .invoke_handler(tauri::generate_handler![search_apps, launch_app, hide_window])
         .setup(|app| {
             eprintln!("[duomo] Setting up global shortcuts...");
 

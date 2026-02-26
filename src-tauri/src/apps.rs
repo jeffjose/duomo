@@ -55,9 +55,13 @@ fn clean_exec(exec: &str) -> String {
 }
 
 pub fn launch_app(exec: &str) -> Result<(), String> {
+    use std::process::Stdio;
     Command::new("sh")
         .arg("-c")
-        .arg(format!("{} &", exec))
+        .arg(exec)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .spawn()
         .map_err(|e| format!("Failed to launch: {}", e))?;
     Ok(())

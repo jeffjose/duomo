@@ -24,7 +24,9 @@
   const MAX_RESULTS = 7;
 
   async function search(q: string) {
+    console.log("[duomo-fe] search:", q);
     results = await invoke<AppEntry[]>("search_apps", { query: q });
+    console.log("[duomo-fe] results:", results.length);
     await resizeWindow(results.length);
   }
 
@@ -37,33 +39,46 @@
   }
 
   async function launch(exec: string) {
+    console.log("[duomo-fe] launch:", exec);
     await invoke("launch_app", { exec });
     await dismiss();
   }
 
+  let dismissTimer: ReturnType<typeof setTimeout> | null = null;
+
   async function show() {
+    console.log("[duomo-fe] show()");
+    // Cancel any pending dismiss
+    if (dismissTimer) {
+      clearTimeout(dismissTimer);
+      dismissTimer = null;
+      console.log("[duomo-fe] cancelled pending dismiss");
+    }
+    visible = false;
     query = "";
     results = [];
-    await appWindow.setSize(new LogicalSize(640, INPUT_HEIGHT));
-    await appWindow.center();
-    await appWindow.show();
-    await appWindow.setFocus();
     requestAnimationFrame(() => {
-      visible = true;
+      requestAnimationFrame(() => {
+        visible = true;
+        console.log("[duomo-fe] visible = true");
+      });
     });
   }
 
   async function dismiss() {
+    console.log("[duomo-fe] dismiss()");
     visible = false;
-    setTimeout(async () => {
+    dismissTimer = setTimeout(async () => {
+      dismissTimer = null;
       query = "";
       results = [];
-      await appWindow.setSize(new LogicalSize(640, INPUT_HEIGHT));
-      await appWindow.hide();
-    }, 120);
+      await invoke("hide_window");
+      console.log("[duomo-fe] hide_window done");
+    }, 150);
   }
 
   function handleKeydown(e: KeyboardEvent) {
+    console.log("[duomo-fe] keydown:", e.key);
     if (e.key === "Escape") {
       e.preventDefault();
       dismiss();
@@ -76,6 +91,7 @@
 
   $effect(() => {
     const unlistenFocus = appWindow.onFocusChanged(({ payload: focused }) => {
+      console.log("[duomo-fe] focus:", focused, "visible:", visible);
       if (focused && !visible) {
         show();
       }
@@ -87,50 +103,47 @@
   });
 </script>
 
-<div class="dark">
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="launcher" class:visible onkeydown={handleKeydown}>
-    <Command.Root
-      class="rounded-lg border-none bg-transparent"
-      shouldFilter={false}
-    >
-      <Command.Input
-        placeholder="Search apps..."
-        bind:value={query}
-        autofocus
-        class="h-12 text-base"
-      />
-      {#if results.length > 0}
-        <Command.List class="max-h-[280px]">
-          {#each results as entry (entry.id)}
-            <Command.Item
-              value={entry.id}
-              onSelect={() => launch(entry.exec)}
-              class="flex items-center gap-3 px-3 py-2"
-            >
-              <div class="flex flex-col gap-0.5 min-w-0">
-                <span class="text-sm font-medium truncate">{entry.name}</span>
-                {#if entry.description}
-                  <span class="text-xs text-muted-foreground truncate"
-                    >{entry.description}</span
-                  >
-                {/if}
-              </div>
-            </Command.Item>
-          {/each}
-        </Command.List>
-      {/if}
-    </Command.Root>
-  </div>
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="dark launcher" class:visible onkeydown={handleKeydown}>
+  <Command.Root
+    class="rounded-lg border-none bg-transparent"
+    shouldFilter={false}
+  >
+    <Command.Input
+      placeholder="Search apps..."
+      bind:value={query}
+      autofocus
+      class="h-12 text-base"
+    />
+    {#if results.length > 0}
+      <Command.List class="max-h-[280px]">
+        {#each results as entry (entry.id)}
+          <Command.Item
+            value={entry.id}
+            onSelect={() => launch(entry.exec)}
+            class="flex items-center gap-3 px-3 py-2"
+          >
+            <div class="flex flex-col gap-0.5 min-w-0">
+              <span class="text-sm font-medium truncate">{entry.name}</span>
+              {#if entry.description}
+                <span class="text-xs text-muted-foreground truncate"
+                  >{entry.description}</span
+                >
+              {/if}
+            </div>
+          </Command.Item>
+        {/each}
+      </Command.List>
+    {/if}
+  </Command.Root>
 </div>
 
 <style>
   .launcher {
-    background: oklch(0.141 0.005 285.823 / 0.95);
-    border: 1px solid oklch(1 0 0 / 0.1);
+    background: var(--background);
+    border: 1px solid var(--border);
     border-radius: 12px;
     overflow: hidden;
-    backdrop-filter: blur(20px);
     opacity: 0;
     transform: scale(0.96) translateY(8px);
     transition:
